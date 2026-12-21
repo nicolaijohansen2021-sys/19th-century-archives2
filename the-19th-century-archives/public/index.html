@@ -26,7 +26,7 @@ h1,h2,h3{font-weight:normal;color:#4b3018}h1{font-size:clamp(30px,5vw,46px);marg
 <section id="history" class="page"><h1>History</h1><p class="lead">The chronicle of Age of Nations is written by its players.</p><div id="historyList"><p>Loading history…</p></div></section>
 <section id="discordTools" class="page"><h1>Discord Tools</h1><p class="lead">Useful utilities for Discord IDs, timestamps, permissions and formatting.</p>
 <div class="grid">
-<div class="tile"><h3>Discord ID Lookup</h3><p>Paste a Discord user ID to decode its account creation date.</p><label for="discordIdInput">Discord User ID</label><input id="discordIdInput" inputmode="numeric" placeholder="123456789012345678"><div class="actions"><button class="btn primary" onclick="lookupDiscordId()">Look up ID</button></div><div id="discordIdResult" aria-live="polite"></div></div>
+<div class="tile"><h3>Discord ID Lookup</h3><p>Paste a Discord user ID to decode its account creation date. Add a username if you know it; Discord IDs alone do not reveal usernames.</p><label for="discordIdInput">Discord User ID</label><input id="discordIdInput" inputmode="numeric" placeholder="123456789012345678"><label for="discordUsernameInput">Discord username / display name (optional)</label><input id="discordUsernameInput" maxlength="100" placeholder="Username or display name"><div class="actions"><button class="btn primary" onclick="lookupDiscordId()">Look up ID</button></div><div id="discordIdResult" aria-live="polite"></div><h4>Your saved lookup history</h4><div id="discordLookupHistory" class="small">Loading…</div></div>
 <div class="tile"><h3>Timestamp Generator</h3><p>Convert a date and time into a Discord timestamp.</p><label for="timestampInput">Date and time</label><input id="timestampInput" type="datetime-local"><div class="actions"><button class="btn primary" onclick="generateDiscordTimestamp()">Generate</button></div><div id="timestampResult" aria-live="polite"></div></div>
 <div class="tile"><h3>Permission Calculator</h3><p>Quickly inspect common Discord permission bit values.</p><label for="permissionPreset">Permission</label><select id="permissionPreset"><option value="8">Administrator</option><option value="32">Manage Server</option><option value="16">Manage Channels</option><option value="4">Ban Members</option><option value="2">Kick Members</option><option value="2048">Send Messages</option><option value="1024">View Channels</option></select><p id="permissionResult" class="notice">Permission value: 8</p></div>
 <div class="tile"><h3>JSON Formatter</h3><p>Format or validate JSON locally in your browser.</p><label for="jsonInput">JSON</label><textarea id="jsonInput" placeholder='{"example":true}'></textarea><div class="actions"><button class="btn primary" onclick="formatDiscordJson()">Format JSON</button></div><div id="jsonResult" aria-live="polite"></div></div>
@@ -83,7 +83,7 @@ async function addQuestion(id){try{await api("/api/admin/application-types/"+id+
 async function saveQuestion(id){try{await api("/api/admin/questions/"+id,{method:"PATCH",body:JSON.stringify({question:$("#q-text-"+id).value,field_key:$("#q-key-"+id).value,required:$("#q-required-"+id).checked})});await loadFormTypesAdmin()}catch(e){err(e)}}
 async function deleteQuestion(id){if(!confirm("Remove this question from the form?"))return;try{await api("/api/admin/questions/"+id,{method:"DELETE"});await loadFormTypesAdmin()}catch(e){err(e)}}
 $("#adminLogin").addEventListener("submit",async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));try{await api("/api/admin/login",{method:"POST",body:JSON.stringify(data)});await refresh();await loadAdminApplications()}catch(ex){err(ex)}});
-$("#year").textContent=new Date().getFullYear();loadContent();loadPublicApplications();refresh();
+$("#year").textContent=new Date().getFullYear();loadContent();loadPublicApplications();refresh();if(me.user)loadDiscordLookupHistory();
 
 function guessCountryFromTimezone(){
  const zone=Intl.DateTimeFormat().resolvedOptions().timeZone||"Unknown";
@@ -91,10 +91,20 @@ function guessCountryFromTimezone(){
  return {zone,country:countries[zone]||"Unknown"};
 }
 function discordSnowflakeDate(id){const epoch=1420070400000n;return new Date(Number((BigInt(id)>>22n)+epoch/1n));}
-function lookupDiscordId(){
- const input=$("#discordIdInput").value.trim(),out=$("#discordIdResult");
+async function lookupDiscordId(){
+ const input=$("#discordIdInput").value.trim(),username=$("#discordUsernameInput").value.trim(),out=$("#discordIdResult");
  if(!/^\d{17,20}$/.test(input)){out.innerHTML='<div class="tool-result danger-text">Enter a valid Discord ID containing 17–20 digits.</div>';return;}
- try{const created=discordSnowflakeDate(input);if(Number.isNaN(created.getTime()))throw Error();out.innerHTML='<div class="tool-result"><b>Account created:</b> '+esc(created.toLocaleString())+'<br><b>Unix timestamp:</b> '+Math.floor(created.getTime()/1000)+'<br><b>Country:</b> Not available from Discord ID<br><span class="small muted">This is the ID snowflake creation timestamp, not a location lookup.</span></div>';}catch(e){out.innerHTML='<div class="tool-result danger-text">That ID could not be decoded.</div>';}
+ try{
+  const created=discordSnowflakeDate(input);if(Number.isNaN(created.getTime()))throw Error();
+  out.innerHTML='<div class="tool-result"><b>Discord ID:</b> '+esc(input)+'<br><b>Username / display name:</b> '+esc(username||"Not provided")+'<br><b>Account created:</b> '+esc(created.toLocaleString())+'<br><b>Unix timestamp:</b> '+Math.floor(created.getTime()/1000)+'<br><b>Country:</b> Not available from Discord ID<br><span class="small muted">A Discord ID does not contain a username or country. The name above is saved exactly as entered.</span></div>';
+  await api("/api/discord-id-lookups",{method:"POST",body:JSON.stringify({discord_id:input,discord_username:username})});
+  await loadDiscordLookupHistory();
+ }catch(e){out.innerHTML+='<div class="tool-result danger-text">The lookup was decoded, but could not be saved: '+esc(e.message)+'</div>';}
+}
+async function loadDiscordLookupHistory(){
+ const box=$("#discordLookupHistory");if(!box)return;
+ try{const d=await api("/api/discord-id-lookups");box.innerHTML=d.lookups.length?d.lookups.map(x=>'<div class="field-row"><b>'+esc(x.discord_username||"Name not provided")+'</b><br><span>'+esc(x.discord_id)+'</span><br><span class="muted">'+new Date(x.created_at).toLocaleString()+'</span></div>').join(""):'<p>No saved lookups yet.</p>';}
+ catch(e){box.textContent="Could not load lookup history.";}
 }
 function generateDiscordTimestamp(){
  const value=$("#timestampInput").value,out=$("#timestampResult");if(!value){out.textContent="Choose a date and time first.";return;}
