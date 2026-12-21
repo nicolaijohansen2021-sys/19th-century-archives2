@@ -47,6 +47,11 @@ DROP TABLE IF EXISTS admin_allowed_ips;
 CREATE TABLE IF NOT EXISTS staff_allowed_discord_ids (
  discord_id TEXT PRIMARY KEY, added_by TEXT NOT NULL DEFAULT 'HeadAdmin', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+CREATE TABLE IF NOT EXISTS discord_id_lookups (
+ id BIGSERIAL PRIMARY KEY, looked_up_by TEXT NOT NULL, discord_id TEXT NOT NULL,
+ discord_username TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS discord_id_lookups_user_idx ON discord_id_lookups(looked_up_by, created_at DESC);
 CREATE TABLE IF NOT EXISTS site_content (
  id BIGSERIAL PRIMARY KEY, section TEXT NOT NULL CHECK(section IN ('nation','history','rulebook','home')),
  title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -110,6 +115,19 @@ app.post("/api/admin/login",async(req,res)=>{
 });
 app.post("/api/logout",(req,res)=>req.session.destroy(()=>res.json({ok:true})));
 app.get("/api/me",(req,res)=>res.json({user:safeUser(req.session.user),admin:req.session.admin||null}));
+app.get("/api/discord-id-lookups",requireDiscord,async(req,res)=>{
+ try{const r=await pool.query("SELECT discord_id,discord_username,created_at FROM discord_id_lookups WHERE looked_up_by=$1 ORDER BY created_at DESC LIMIT 100",[req.session.user.id]);res.json({lookups:r.rows});}
+ catch(e){console.error(e);res.status(500).json({error:"Could not load your lookup history."});}
+});
+app.post("/api/discord-id-lookups",requireDiscord,async(req,res)=>{
+ const id=cleanText(req.body?.discord_id,20),username=cleanText(req.body?.discord_username,100);
+ if(!/^\d{17,20}$/.test(id))return res.status(400).json({error:"Enter a valid Discord user ID (17–20 digits)."});
+ try{
+  await pool.query("INSERT INTO discord_id_lookups(looked_up_by,discord_id,discord_username) VALUES($1,$2,$3)",[req.session.user.id,id,username]);
+  await pool.query("DELETE FROM discord_id_lookups WHERE looked_up_by=$1 AND id NOT IN (SELECT id FROM discord_id_lookups WHERE looked_up_by=$1 ORDER BY created_at DESC,id DESC LIMIT 100)",[req.session.user.id]);
+  res.json({ok:true});
+ }catch(e){console.error(e);res.status(500).json({error:"Could not save this lookup."});}
+});
 
 // Public content and application form definitions
 app.get("/api/content",requireDiscord,async(req,res)=>{
