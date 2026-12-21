@@ -88,7 +88,7 @@ $("#year").textContent=new Date().getFullYear();loadContent();loadPublicApplicat
 function discordSnowflakeDate(id){const epoch=1420070400000n;return new Date(Number((BigInt(id)>>22n)+epoch/1n));}
 function lookupDiscordId(){
  const input=$("#discordIdInput").value.trim(),out=$("#discordIdResult");
- if(!/^\\d{17,20}$/.test(input)){out.innerHTML='<div class="tool-result danger-text">Enter a valid Discord ID containing 17–20 digits.</div>';return;}
+ if(!/^\d{17,20}$/.test(input)){out.innerHTML='<div class="tool-result danger-text">Enter a valid Discord ID containing 17–20 digits.</div>';return;}
  try{const created=discordSnowflakeDate(input);if(Number.isNaN(created.getTime()))throw Error();out.innerHTML='<div class="tool-result"><b>Account created:</b> '+esc(created.toLocaleString())+'<br><b>Unix timestamp:</b> '+Math.floor(created.getTime()/1000)+'<br><b>Country:</b> Not available from Discord ID<br><span class="small muted">This is the ID snowflake creation timestamp, not a location lookup.</span></div>';}catch(e){out.innerHTML='<div class="tool-result danger-text">That ID could not be decoded.</div>';}
 }
 function generateDiscordTimestamp(){
@@ -97,7 +97,7 @@ function generateDiscordTimestamp(){
 }
 function copyToolText(value){const decoded=value.replaceAll("&lt;","<").replaceAll("&gt;",">");if(navigator.clipboard?.writeText)navigator.clipboard.writeText(decoded).then(()=>alert("Copied!")).catch(()=>alert(decoded));else alert(decoded);}
 function formatDiscordJson(){const out=$("#jsonResult");try{const parsed=JSON.parse($("#jsonInput").value);$("#jsonInput").value=JSON.stringify(parsed,null,2);out.innerHTML='<div class="tool-result">Valid JSON — formatted successfully.</div>';}catch(e){out.innerHTML='<div class="tool-result danger-text">Invalid JSON: '+esc(e.message)+'</div>';}}
-function copyDiscordMention(){const id=$("#mentionIdInput").value.trim(),out=$("#mentionResult");if(!/^\\d{17,20}$/.test(id)){out.textContent="Enter a valid Discord user ID.";return;}const mention='<@'+id+'>';out.innerHTML='<div class="tool-result"><code>'+esc(mention)+'</code> <button class="btn" onclick="copyToolText(\''+mention+'\')">Copy</button></div>';}
+function copyDiscordMention(){const id=$("#mentionIdInput").value.trim(),out=$("#mentionResult");if(!/^\d{17,20}$/.test(id)){out.textContent="Enter a valid Discord user ID.";return;}const mention='<@'+id+'>';out.innerHTML='<div class="tool-result"><code>'+esc(mention)+'</code> <button class="btn" onclick="copyToolText(\''+mention+'\')">Copy</button></div>';}
 function previewDiscordEmbed(){const title=$("#embedTitle").value.trim(),desc=$("#embedDescription").value.trim(),out=$("#embedPreview");out.classList.remove("hidden");out.innerHTML='<div class="embed-preview"><b>'+esc(title||"Untitled embed")+'</b><p>'+esc(desc||"No description")+'</p><span class="small">Discord embed preview · local only</span></div>';}
 $("#permissionPreset")?.addEventListener("change",()=>{$("#permissionResult").textContent="Permission value: "+$("#permissionPreset").value;});
 </script></body></html>
