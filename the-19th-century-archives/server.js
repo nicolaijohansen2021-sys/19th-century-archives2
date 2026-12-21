@@ -112,11 +112,11 @@ app.post("/api/logout",(req,res)=>req.session.destroy(()=>res.json({ok:true})));
 app.get("/api/me",(req,res)=>res.json({user:safeUser(req.session.user),admin:req.session.admin||null}));
 
 // Public content and application form definitions
-app.get("/api/content",async(req,res)=>{
+app.get("/api/content",requireDiscord,async(req,res)=>{
  const r=await pool.query("SELECT * FROM site_content ORDER BY section,sort_order,id");
  res.json({items:r.rows});
 });
-app.get("/api/application-types",async(req,res)=>{
+app.get("/api/application-types",requireDiscord,async(req,res)=>{
  const r=await pool.query("SELECT id,name,description,is_open,sort_order FROM application_types ORDER BY sort_order,id");
  const q=await pool.query("SELECT id,type_id,question,field_key,required,sort_order FROM application_questions ORDER BY sort_order,id");
  res.json({types:r.rows.map(t=>({...t,questions:q.rows.filter(x=>x.type_id===t.id)}))});
@@ -229,6 +229,18 @@ app.patch("/api/admin/questions/:id",requireFullAdmin,async(req,res)=>{
 });
 app.delete("/api/admin/questions/:id",requireFullAdmin,async(req,res)=>{
  const id=validId(req.params.id);if(!id)return res.status(400).json({error:"Invalid question ID."});await pool.query("DELETE FROM application_questions WHERE id=$1",[id]);res.json({ok:true});
+});
+
+
+app.get("/login",(req,res)=>{
+ if(req.session.user||req.session.admin)return res.redirect("/");
+ res.type("html").send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · Age of Nations</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at top,#493522,#17120e 65%);font-family:Georgia,serif;color:#ead8b4}.panel{width:min(520px,100%);padding:38px;background:#e8d7b4;color:#21180f;border:1px solid #b39158;box-shadow:0 12px 40px #0008;text-align:center}.brand{font-size:clamp(25px,5vw,38px);letter-spacing:3px;color:#68451d}.panel p{line-height:1.6}.btn{display:inline-block;margin-top:12px;padding:13px 20px;background:#775020;color:#fff0d4;border:1px solid #9a7137;text-decoration:none;font:16px Georgia;cursor:pointer}.muted{font-size:13px;color:#6e5a40}</style></head><body><main class="panel"><div class="brand">AGE OF NATIONS</div><h1>Welcome</h1><p>You must sign in with Discord to enter the website.</p><a class="btn" href="/auth/discord">Continue with Discord</a><p class="muted">You will be redirected back here after Discord verifies your account.</p></main></body></html>`);
+});
+app.use((req,res,next)=>{
+ const publicPaths=req.path==="/login"||req.path.startsWith("/auth/")||req.path==="/api/me"||req.path==="/api/logout";
+ if(publicPaths||req.session.user||req.session.admin)return next();
+ if(req.path.startsWith("/api/"))return res.status(401).json({error:"Please sign in with Discord first."});
+ return res.redirect("/login");
 });
 
 app.use(express.static(path.join(__dirname,"public")));
