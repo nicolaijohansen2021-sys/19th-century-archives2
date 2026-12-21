@@ -1,8 +1,8 @@
 {
-  "name": "age-of-nations",
+  "name": "discord-notes",
   "version": "1.0.0",
   "private": true,
-  "description": "Age of Nations Minecraft roleplay website, Discord login, applications and admin content management",
+  "description": "Shared Discord ID notes with Discord OAuth sign-in",
   "engines": {
     "node": ">=20"
   },
